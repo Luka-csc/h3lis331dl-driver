@@ -7,6 +7,9 @@
 #include <cinttypes>
 
 constexpr uint8_t H3LIS_CTRL1_CONFIG = H3LIS_PM_NORMAL | H3LIS_DR_50HZ | H3LIS_AXES_XYZ;
+constexpr uint8_t samples = 50;
+constexpr uint16_t ONE_G_MG = 1000;
+constexpr uint8_t CAL_DELAY_MS = 20;
 
 extern USBD_HandleTypeDef hUsbDeviceFS;
 
@@ -21,6 +24,7 @@ void app_main(void) {
     HAL_StatusTypeDef check;
 
     int32_t x_data, y_data, z_data;
+    int32_t x_off = 0, y_off = 0, z_off = 0;
 
     char buf[64];
 
@@ -33,10 +37,30 @@ void app_main(void) {
 
     HAL_Delay(2000);
 
+    int samples = 50;
+    for (int i = 0; i < samples; i++) {
+        check = h3lis_read_accel_mg(&x_data, &y_data, &z_data);
+        if (check != HAL_OK) fail();
+
+        x_off += x_data;
+        y_off += y_data;
+        z_off += z_data;
+
+        HAL_Delay(CAL_DELAY_MS);
+    }
+
+    x_off = x_off / samples;
+    y_off = y_off / samples;
+    z_off = (z_off / samples) - ONE_G_MG;
+
     while(1) {
         uint8_t usb_status = 0xFF;
         check = h3lis_read_accel_mg(&x_data, &y_data, &z_data);
         if (check != HAL_OK) fail();
+
+        x_data = x_data - x_off;
+        y_data = y_data - y_off;
+        z_data = z_data - z_off;
 
         int length = snprintf(buf, sizeof(buf), "X: %" PRId32 " Y: %" PRId32 " Z: %" PRId32 "\r\n", x_data, y_data, z_data);
         if (length > 0 && length < static_cast<int>(sizeof(buf))) {
